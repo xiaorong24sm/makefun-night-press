@@ -5,8 +5,11 @@
 [![reward](https://make.fun/badge/best-spot-the-difference-game-20261215-0400/xiaorong24sm/makefun-night-press/reward.svg)](https://make.fun/bounty/best-spot-the-difference-game-20261215-0400)
 
 A spot-the-difference game about a print shop and its night shift. Every
-plate is printed twice: the day print as drawn, the night print as quietly
-altered. **Stamp what the press changed — spare what still breathes.**
+plate is printed twice: the day print as drawn, the night print pulled
+after dark — deep blue sky, cooled sun, lit lamps haloed — and quietly
+altered. The grade never hides a change: every difference is fair printed
+ink at full strength, never motion. **Stamp what the press changed — spare
+what still breathes.**
 Birds beat their wings, smoke rises and water glints in *both* prints with
 the same phase; they are alive, never a difference, and stamping one costs
 5 seconds. A wrong stamp on still ink costs 8. That one rule — tell a
@@ -41,7 +44,10 @@ The edition balances.
   observatory dome and telescope under constellations.
 - Click either print to stamp; brass-ring markers with kind tags land on
   both. Combo stamps pay up to ×10. H spends one of 3 hints (-150, a dashed
-  ring circles the neighbourhood). M raises a ×2.1 magnifier lens.
+  ring circles the neighbourhood). M raises a ×2.1 magnifier lens. The
+  first plate rings one living thing in teal — IT BREATHES — SPARE — so
+  the rule is taught before it costs 5 seconds; after that, spotting what
+  breathes is the game.
 - Keyboard: arrows move the brass cursor, Tab switches print, Enter stamps,
   P pauses, Esc returns to the atlas. Screen-reader announcements included.
 - Settlement is a press-room ledger: base + combo + par + clean-ink +
