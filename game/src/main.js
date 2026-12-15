@@ -64,6 +64,7 @@ const st = {
   blots: [], toast: '', toastAt: -9, hintAt: -9, hintDiff: null,
   cursor: { x: PW / 2, y: PH / 2 }, cursorSide: 1, cursorOn: false,
   mouse: null, magnifier: false, paused: false, ledger: null, lastTick: 0,
+  reduced, teachSpare: null, lensR: 0,
 };
 
 function startPlate(index) {
@@ -73,6 +74,13 @@ function startPlate(index) {
   st.combo = 0; st.bestCombo = 0; st.wrong = 0; st.livingHit = 0;
   st.hints = 3; st.hintsUsed = 0; st.blots = []; st.hintDiff = null;
   st.paused = false; st.screen = 'play';
+  st.magnifier = false; st.lensR = 0;
+  // first plate teaches the rule: one bird wears the teal SPARE ring.
+  // Later plates never mark the living — spotting them is the game.
+  st.teachSpare = st.plate.n === 1
+    ? st.scene.objs.filter(o => o.kind === 'bird')
+        .sort((a, b) => Math.abs(a.x - PW / 2) - Math.abs(b.x - PW / 2))[0] || null
+    : null;
   toast(`Plate ${st.plate.n}: ${st.scene.diffs.length} changes hide in the night print. Par ${st.plate.par}s.`);
   announce(`Plate ${st.plate.n}. ${st.scene.diffs.length} differences to find.`);
 }
@@ -300,6 +308,23 @@ function stageShot(name) {
     const remain = st.scene.diffs.length - spread.length;
     toast(`${kind.name}! +500 · ${remain} STILL TO FIND — spare what breathes`);
     st.toastAt = 1e9; // hold the banner for the staged render
+    // stage the two selling points a thumbnail must read: a living bird
+    // wearing the teal SPARE ring (clear of every found stamp), and the
+    // magnifier resting on the night print's right edge, zooming the
+    // lit windows and painted sign without covering the hunt
+    // pick the living thing with the clearest space around it, near the
+    // middle of the print and clear of the lens, so the ring never sits
+    // on a stamp, a hidden change, or the glass
+    st.teachSpare = st.scene.objs.filter(o => o.living)
+      .filter(b => b.x > 56 && b.x < PW - 56 && b.y > 72)
+      .filter(b => Math.hypot(b.x - 478, b.y - 184) > 130)
+      .map(b => ({ b, score: Math.min(...st.scene.diffs.map(d => Math.hypot(d.x - b.x, d.y - b.y)))
+        - Math.abs(b.x - PW / 2) * 0.15 }))
+      .filter(({ score }) => score > 34)
+      .sort((a, b) => b.score - a.score)[0]?.b || null;
+    st.magnifier = true;
+    st.lensR = 58;
+    st.mouse = { x: PANEL_R.x + 486, y: PANEL_R.y + 172 };
   } else if (name === 'atlas') {
     save.stars = [3, 3, 2, 3, 2, 1, 3, 2, 2, 1, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     save.best = save.stars.map((s, i) => s ? 1400 + i * 137 : 0);
@@ -318,6 +343,18 @@ function stageShot(name) {
     save.stars = [3, 3, 2, 3, 2, 1, 3, 2, 2, 1, 2, 1, 2, 1, 1, 2, 2, 1, 2, 1, 2, 1, 0, 0];
     save.proofs = Array.from({ length: 24 }, (_, i) => [i < 9 ? 1 : 0, i < 6 ? 1 : 0, i < 8 ? 1 : 0]);
     save.totalScore = 28460;
+    // seed a save that agrees with itself: 22 sealed plates already hold
+    // their plate seals, six forgery kinds are mastered, the craft seals
+    // those plates would have earned are in — so this plate's new medals
+    // (its seal + Eight in rhythm) land on a believable edition count
+    save.medals = {};
+    save.stars.forEach((s, i) => { if (s > 0) save.medals['plate' + (i + 1)] = 1; });
+    save.kinds = { vanish: 9, recolor: 12, flip: 6, shift: 5, resize: 8, relabel: 10,
+      lights: 13, stripes: 5, extra: 7, pattern: 4, tilt: 5, shadow: 3 };
+    for (const f of FORGERIES) if (save.kinds[f.id] >= 6) save.medals['kind-' + f.id] = 1;
+    for (const id of ['clean10', 'clean24', 'swift', 'nohint', 'spare']) save.medals[id] = 1;
+    save.cleanPlates = 7; save.parPlates = 5; save.noHintPlates = 6;
+    save.best = save.stars.map((s, i) => s ? 1500 + i * 121 : 0);
     finishPlate(true);
     st.settledAt = now() - 2; // stars already landed for the staged render
   }

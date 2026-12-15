@@ -27,7 +27,8 @@ export function buildPlate(plate) {
   add('sun', 70 + r() * 420, 52 + r() * 40, 26 + r() * 10);
   for (let i = 0; i < 5; i++) add('cloud', 40 + r() * 480, 30 + r() * 90, 26 + r() * 30);
   for (let i = 0; i < 14; i++) add('star', 16 + r() * 528, 14 + r() * 150, 4 + r() * 5);
-  for (let i = 0; i < 4; i++) add('bird', 60 + r() * 440, 60 + r() * 110, 11 + r() * 7, { living: true });
+  // living things spread across the plate, never clustered in one corner
+  for (let i = 0; i < 4; i++) add('bird', 55 + i * 132 + r() * 72, 58 + r() * 104, 16 + r() * 7, { living: true });
   // far skyline / hills silhouettes
   for (let i = 0; i < 7; i++) add('farhouse', 8 + i * 80 + r() * 18, 196 + r() * 22, 30 + r() * 26);
   add('tower', 470 + r() * 40, 150, 34);
@@ -56,7 +57,7 @@ export function buildPlate(plate) {
   add('cat', 60 + r() * 440, 384 + r() * 30, 15);
   add('flag', 250 + r() * 80, 236, 26);
   add('flag', 60 + r() * 60, 250, 22);
-  for (let i = 0; i < 3; i++) add('smoke', 90 + r() * 380, 120 + r() * 60, 13 + r() * 9, { living: true });
+  for (let i = 0; i < 3; i++) add('smoke', 75 + i * 185 + r() * 95, 118 + r() * 58, 17 + r() * 9, { living: true });
 
   // Choose alterations: spread across the plate, never on living things,
   // and only kinds that visibly change that object (a renumbered cloud or
@@ -145,33 +146,76 @@ function shadowOf(c, o, groundY) {
   c.fill();
 }
 
+// Darken a hex colour toward deep blue for the night print. The grade is
+// a wash over sky, backdrop and ground only — printed objects keep their
+// ink, so an altered roof or sail still pops against the night and no
+// difference gets harder to see than it was in daylight. No new countable
+// objects appear at night (no extra moon or stars to mistake for a change):
+// the sun simply cools to a pale disc and the same stars burn brighter.
+function nightShade(hex, keep) {
+  const n = parseInt(hex.slice(1), 16);
+  const r = Math.round(((n >> 16) & 255) * keep + 10 * (1 - keep));
+  const g = Math.round(((n >> 8) & 255) * keep + 22 * (1 - keep));
+  const b = Math.round((n & 255) * keep + 58 * (1 - keep));
+  return `rgb(${r},${g},${b})`;
+}
+
 export function drawPrint(c, scene, side, t) {
   const { dist, objs, diffs } = scene;
+  const night = side === 1;
   const byId = new Map(diffs.map(d => [d.objId, d]));
   const g = c.createLinearGradient(0, 0, 0, PH);
-  g.addColorStop(0, dist.sky[0]); g.addColorStop(0.55, dist.sky[1]); g.addColorStop(1, dist.sky[2]);
+  if (night) { // the title promise: the right print is pulled at night
+    g.addColorStop(0, '#070f2a'); g.addColorStop(0.5, '#13264d'); g.addColorStop(1, '#27406b');
+  } else {
+    g.addColorStop(0, dist.sky[0]); g.addColorStop(0.55, dist.sky[1]); g.addColorStop(1, dist.sky[2]);
+  }
   c.fillStyle = g; c.fillRect(0, 0, PW, PH);
   // paper grain: the print-shop feel
   c.fillStyle = 'rgba(255,250,235,0.05)';
   for (let i = 0; i < 46; i++) c.fillRect((i * 137) % PW, (i * 89) % PH, 22, 2);
-  // distant band + ground
-  c.fillStyle = dist.far; c.fillRect(0, 196, PW, 126);
-  c.fillStyle = dist.ground; c.fillRect(0, 322, PW, PH - 322);
-  c.fillStyle = dist.ground2;
+  // distant band + ground, sunk into blue after dark
+  c.fillStyle = night ? nightShade(dist.far, 0.42) : dist.far; c.fillRect(0, 196, PW, 126);
+  c.fillStyle = night ? nightShade(dist.ground, 0.5) : dist.ground; c.fillRect(0, 322, PW, PH - 322);
+  c.fillStyle = night ? nightShade(dist.ground2, 0.55) : dist.ground2;
   for (let i = 0; i < 9; i++) c.fillRect(0, 330 + i * 13, PW, 3);
   // breathing water / street glints, identical phase in both prints
-  c.strokeStyle = 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
+  c.strokeStyle = night ? 'rgba(190,220,255,0.55)' : 'rgba(255,255,255,0.35)'; c.lineWidth = 2;
   for (let i = 0; i < 12; i++) {
     const gx = (i * 97 + Math.sin(t * 1.4 + i) * 9 + PW) % PW, gy = 336 + (i * 29) % 92;
     c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + 20 + (i % 3) * 8, gy); c.stroke();
   }
   drawDistrictBackdrop(c, scene, t);
+  if (night) { // blue wash over the backdrop furniture, under the ink
+    const wash = c.createLinearGradient(0, 0, 0, PH);
+    wash.addColorStop(0, 'rgba(8,16,52,0.34)');
+    wash.addColorStop(0.6, 'rgba(10,22,64,0.2)');
+    wash.addColorStop(1, 'rgba(8,18,54,0.3)');
+    c.fillStyle = wash; c.fillRect(0, 0, PW, PH);
+  }
   const view = objs.map(o => (side === 1 && byId.has(o.id)) ? altered(o, byId.get(o.id).kind) : o);
-  for (const o of view) if (!o.gone) drawObject(c, o, dist, t);
-  if (scene.plate.district === 2) drawGlasshouseRibs(c);
+  for (const o of view) if (!o.gone && !o.living) drawObject(c, o, dist, t, night);
   // added things in the right print get a small twin beside them
   if (side === 1) for (const o of view) if (o.extra && !o.gone)
-    drawObject(c, { ...o, x: o.x + o.s * 1.7, extra: false }, dist, t);
+    drawObject(c, { ...o, x: o.x + o.s * 1.7, extra: false }, dist, t, night);
+  // living things last, on top of clouds and roofs: they must read as
+  // alive at a glance in both prints, never hidden behind the furniture
+  for (const o of view) if (!o.gone && o.living) drawObject(c, o, dist, t, night);
+  if (night) { // lit lamps throw a warm halo into the blue; unlit stay dark,
+    // so a LIT / DARK change is if anything easier to spot after dark
+    for (const o of view) if (o.kind === 'lamp' && o.lit && !o.gone) {
+      const halo = c.createRadialGradient(o.x, o.y - o.s * 1.05, 2, o.x, o.y - o.s * 1.05, o.s * 2.1);
+      halo.addColorStop(0, 'rgba(255,205,96,0.4)'); halo.addColorStop(1, 'rgba(255,205,96,0)');
+      c.fillStyle = halo;
+      c.beginPath(); c.arc(o.x, o.y - o.s * 1.05, o.s * 2.1, 0, 7); c.fill();
+    }
+    // a last whisper of grade over everything, plus a soft vignette
+    c.fillStyle = 'rgba(12,24,72,0.1)'; c.fillRect(0, 0, PW, PH);
+    const vg = c.createRadialGradient(PW / 2, PH / 2, PH * 0.42, PW / 2, PH / 2, PH * 0.95);
+    vg.addColorStop(0, 'rgba(4,8,28,0)'); vg.addColorStop(1, 'rgba(4,8,28,0.34)');
+    c.fillStyle = vg; c.fillRect(0, 0, PW, PH);
+  }
+  if (scene.plate.district === 2) drawGlasshouseRibs(c);
 }
 
 // Each district gets its own silhouette furniture, so the four quarters of
@@ -269,29 +313,30 @@ function drawGlasshouseRibs(c) {
   }
 }
 
-function drawObject(c, o, dist, t) {
+function drawObject(c, o, dist, t, night = false) {
   c.save();
   c.translate(o.x, o.y);
   if (o.tilt) c.rotate(o.tilt);
   c.scale(o.flip, 1);
   const s = o.s;
   switch (o.kind) {
-    case 'sun': {
+    case 'sun': { // same disc both prints; at night it cools to moon-pale
       const g = c.createRadialGradient(0, 0, 2, 0, 0, s * 1.9);
-      g.addColorStop(0, 'rgba(255,236,170,0.95)'); g.addColorStop(1, 'rgba(255,236,170,0)');
+      if (night) { g.addColorStop(0, 'rgba(214,228,255,0.8)'); g.addColorStop(1, 'rgba(214,228,255,0)'); }
+      else { g.addColorStop(0, 'rgba(255,236,170,0.95)'); g.addColorStop(1, 'rgba(255,236,170,0)'); }
       c.fillStyle = g; c.beginPath(); c.arc(0, 0, s * 1.9, 0, 7); c.fill();
-      c.fillStyle = '#ffe9a8'; c.beginPath(); c.arc(0, 0, s, 0, 7); c.fill();
-      c.fillStyle = '#f7c948'; c.beginPath(); c.arc(-s * 0.25, -s * 0.2, s * 0.72, 0, 7); c.fill();
+      c.fillStyle = night ? '#e8eef7' : '#ffe9a8'; c.beginPath(); c.arc(0, 0, s, 0, 7); c.fill();
+      c.fillStyle = night ? '#b9c8de' : '#f7c948'; c.beginPath(); c.arc(-s * 0.25, -s * 0.2, s * 0.72, 0, 7); c.fill();
       break;
     }
     case 'cloud':
-      c.fillStyle = 'rgba(255,255,255,0.88)';
+      c.fillStyle = night ? 'rgba(96,118,168,0.75)' : 'rgba(255,255,255,0.88)';
       for (const [dx, dy, r] of [[-s * 0.7, 4, s * 0.55], [0, -4, s * 0.75], [s * 0.7, 4, s * 0.55], [s * 0.2, 8, s * 0.6]]) {
         c.beginPath(); c.arc(dx, dy, r, 0, 7); c.fill();
       }
       break;
-    case 'star': {
-      c.fillStyle = o.lit ? '#fff3b0' : 'rgba(255,255,255,0.45)';
+    case 'star': { // the same stars, only brighter after dark
+      c.fillStyle = o.lit ? '#fff3b0' : (night ? 'rgba(220,232,255,0.75)' : 'rgba(255,255,255,0.45)');
       c.beginPath();
       for (let i = 0; i < 10; i++) {
         const a = i * Math.PI / 5 - Math.PI / 2, rad = i % 2 ? s * 0.45 : s;
@@ -300,18 +345,42 @@ function drawObject(c, o, dist, t) {
       c.closePath(); c.fill();
       break;
     }
-    case 'bird': { // living: wings beat, same phase both prints
-      const flap = Math.sin(t * 6 + o.x) * s * 0.45;
-      c.strokeStyle = '#22303f'; c.lineWidth = 3; c.lineCap = 'round';
-      c.beginPath(); c.moveTo(-s, -flap); c.quadraticCurveTo(-s * 0.3, s * 0.35, 0, 0);
-      c.quadraticCurveTo(s * 0.3, s * 0.35, s, -flap); c.stroke();
+    case 'bird': { // living: a real body, beating wings, motion arcs —
+      // readable as alive in both prints, same phase, never a difference
+      const flap = Math.sin(t * 6 + o.x) * s * 0.5;
+      const ink = night ? '#dfe9f7' : '#22303f';
+      // faint arcs trailing the wingtips sell the beat in a still frame
+      c.strokeStyle = night ? 'rgba(150,220,210,0.55)' : 'rgba(46,140,130,0.5)';
+      c.lineWidth = 2.2; c.lineCap = 'round';
+      for (const dir of [-1, 1]) {
+        c.beginPath();
+        c.arc(dir * s * 0.55, s * 0.1, s * 0.72, dir < 0 ? Math.PI * 1.05 : -Math.PI * 0.45,
+          dir < 0 ? Math.PI * 1.55 : Math.PI * 0.05);
+        c.stroke();
+      }
+      c.strokeStyle = ink; c.lineWidth = Math.max(3.4, s * 0.22);
+      c.beginPath(); c.moveTo(-s * 1.15, -flap); c.quadraticCurveTo(-s * 0.35, s * 0.42, 0, 0);
+      c.quadraticCurveTo(s * 0.35, s * 0.42, s * 1.15, -flap); c.stroke();
+      // body + head + tail so it reads as a bird, not a stray mark
+      c.fillStyle = ink;
+      c.beginPath(); c.ellipse(0, s * 0.08, s * 0.52, s * 0.3, 0, 0, 7); c.fill();
+      c.beginPath(); c.arc(s * 0.52, -s * 0.14, s * 0.27, 0, 7); c.fill();
+      c.beginPath(); c.moveTo(-s * 0.45, s * 0.05); c.lineTo(-s * 0.95, -s * 0.28);
+      c.lineTo(-s * 0.85, s * 0.32); c.closePath(); c.fill();
+      c.fillStyle = night ? '#22303f' : '#f5ecd7';
+      c.beginPath(); c.arc(s * 0.6, -s * 0.2, Math.max(1.8, s * 0.09), 0, 7); c.fill();
       break;
     }
     case 'smoke': { // living: puffs rise and swell, same phase both prints
-      for (let i = 0; i < 3; i++) {
-        const ph = (t * 0.35 + i / 3 + o.x / 500) % 1;
-        c.fillStyle = `rgba(240,240,245,${0.5 * (1 - ph)})`;
-        c.beginPath(); c.arc(Math.sin(ph * 6 + o.x) * 7, -ph * 44, s * (0.5 + ph), 0, 7); c.fill();
+      for (let i = 0; i < 4; i++) {
+        const ph = (t * 0.35 + i / 4 + o.x / 500) % 1;
+        c.fillStyle = night ? `rgba(205,220,245,${0.42 * (1 - ph)})`
+          : `rgba(250,250,252,${0.5 * (1 - ph)})`;
+        c.beginPath();
+        c.arc(Math.sin(ph * 6 + o.x) * 7, -ph * 48, s * (0.34 + ph * 0.55), 0, 7); c.fill();
+        c.strokeStyle = night ? `rgba(150,220,210,${0.32 * (1 - ph)})`
+          : `rgba(120,150,160,${0.3 * (1 - ph)})`;
+        c.lineWidth = 1.6; c.stroke();
       }
       break;
     }
