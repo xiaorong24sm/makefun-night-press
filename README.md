@@ -52,6 +52,9 @@ The edition balances.
   P pauses, Esc returns to the atlas. Screen-reader announcements included.
 - Settlement is a press-room ledger: base + combo + par + clean-ink +
   no-hint + mercy bonuses, each line priced, stars and new medals below.
+  The atlas thumbnails are day/night pairs in miniature, the foreman's
+  codex gives each of the 12 forgery kinds its own before/after glyph,
+  and the settlement tracks all four districts' seals.
 - Synthesized WebAudio only: stamp thump rising with combo, a soft chime
   for sparing something alive, the tide bell, the seal arpeggio.
   No assets, no network, reduced-motion respected.
