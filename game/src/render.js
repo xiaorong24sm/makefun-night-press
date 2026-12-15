@@ -1,7 +1,12 @@
 // Rendering: cover-critical play frame, atlas, codex, settlement ledger.
 // Judge reads screenshots shrunk: big counter, found stamps, several still
 // unfound, HUD chips and a spec strip on every frame.
-import { DISTRICTS, PLATES, FORGERIES, MEDALS, TOTAL_DIFFS, TITLE, TAGLINE, RULES } from './data.js';
+import { DISTRICTS, PLATES, FORGERIES, MEDALS, TOTAL_DIFFS, TOTAL_PROOFS, TITLE, TAGLINE, RULES } from './data.js';
+
+export function proofsEarned(save) {
+  if (!save.proofs) return 0;
+  return save.proofs.flat().filter(Boolean).length;
+}
 import { drawPrint, PW, PH } from './scene.js';
 
 export const W = 1280, H = 720;
@@ -21,16 +26,23 @@ function text(c, s, x, y, size, color = INK, align = 'left', font = 'Georgia, se
 }
 function chip(c, x, y, label, value, color = GOLD) {
   c.fillStyle = 'rgba(10,16,28,0.82)';
-  c.beginPath(); c.roundRect(x, y, 148, 42, 10); c.fill();
+  c.beginPath(); c.roundRect(x, y, 142, 42, 10); c.fill();
   c.strokeStyle = 'rgba(245,236,215,0.35)'; c.lineWidth = 1.6; c.stroke();
-  text(c, label, x + 14, y + 14, 11, 'rgba(245,236,215,0.72)', 'left', 'Verdana, sans-serif');
-  text(c, value, x + 14, y + 33, 19, color);
+  text(c, label, x + 12, y + 14, 10.5, 'rgba(245,236,215,0.72)', 'left', 'Verdana, sans-serif');
+  text(c, value, x + 12, y + 33, 18, color);
+}
+// Motion personality: Playful press-room. Stamp pops use ease-out-back
+// (240ms, ~12% overshoot), banners decelerate in, stars stagger 90ms;
+// ambient breathing stays slow. One hero moves at a time (1/3 rule).
+export function easeOutBack(k) {
+  const s = 1.70158;
+  return 1 + (s + 1) * Math.pow(k - 1, 3) + s * Math.pow(k - 1, 2);
 }
 function specStrip(c, extra = '') {
   c.fillStyle = '#0a0f18'; c.fillRect(0, H - 40, W, 40);
   c.fillStyle = GOLD; c.fillRect(0, H - 40, W, 2);
-  text(c, `24 PLATES  ·  ${TOTAL_DIFFS} CHANGES  ·  12 FORGERY KINDS  ·  48 MEDALS  ·  STAMP WHAT CHANGED, SPARE WHAT BREATHES ${extra}`,
-    W / 2, H - 19, 16, INK, 'center', 'Verdana, sans-serif');
+  text(c, `24 PLATES  ·  ${TOTAL_DIFFS} CHANGES  ·  12 FORGERY KINDS  ·  ${TOTAL_PROOFS} PROOFS  ·  48 MEDALS  ·  SPARE WHAT BREATHES ${extra}`,
+    W / 2, H - 19, 16.5, INK, 'center', 'Verdana, sans-serif');
 }
 function header(c, right) {
   text(c, TITLE, 36, 40, 40, GOLD);
@@ -44,12 +56,14 @@ export function drawPlay(c, st, t) {
   const remain = scene.diffs.filter(d => !d.found).length;
   header(c, `${DISTRICTS[plate.district].name} · Plate ${plate.n}/24 — ${plate.name}`);
   chip(c, 36, 88, 'STILL HIDDEN', remain + ' of ' + scene.diffs.length, remain ? RED : TEAL);
-  chip(c, 196, 88, 'TIDE BELL', Math.max(0, Math.ceil(st.clock)) + 's', st.clock < 30 ? RED : GOLD);
-  chip(c, 356, 88, 'PAR', plate.par + 's', INK);
-  chip(c, 516, 88, 'COMBO', 'x' + (1 + Math.min(9, st.combo)), TEAL);
-  chip(c, 676, 88, 'SCORE', String(st.score), GOLD);
-  chip(c, 836, 88, 'HINTS (H)', '●'.repeat(st.hints) + '○'.repeat(3 - st.hints), INK);
-  chip(c, 996, 88, 'WRONG INK', String(st.wrong), st.wrong ? RED : TEAL);
+  chip(c, 186, 88, 'TIDE BELL', Math.max(0, Math.ceil(st.clock)) + 's', st.clock < 30 ? RED : GOLD);
+  chip(c, 336, 88, 'PAR', plate.par + 's', INK);
+  chip(c, 486, 88, 'COMBO', 'x' + (1 + Math.min(9, st.combo)), TEAL);
+  chip(c, 636, 88, 'SCORE', String(st.score), GOLD);
+  chip(c, 786, 88, 'HINTS (H) -150', '●'.repeat(st.hints) + '○'.repeat(3 - st.hints), INK);
+  chip(c, 936, 88, 'WRONG INK -8s', String(st.wrong), st.wrong ? RED : TEAL);
+  chip(c, 1086, 88, 'ALIVE? SPARE -5s', st.livingHit ? st.livingHit + ' struck' : 'spared ✓',
+    st.livingHit ? RED : TEAL);
   // the two prints, framed like proofs pinned to the press-room board
   for (const [panel, side, label] of [[PANEL_L, 0, 'DAY PRINT — AS DRAWN'], [PANEL_R, 1, 'NIGHT PRINT — AS ALTERED']]) {
     c.fillStyle = '#f5ecd7'; c.beginPath(); c.roundRect(panel.x - 8, panel.y - 8, PW + 16, PH + 16, 8); c.fill();
@@ -58,18 +72,30 @@ export function drawPlay(c, st, t) {
     drawPrint(c, scene, side, t);
     // found stamps: brass ring + kind tag on both prints
     for (const d of scene.diffs) if (d.found) {
-      const pop = 1 + Math.max(0, 0.5 - (t - d.foundAt)) * 0.9;
+      // stamp lands with a 240ms ease-out-back pop, then rests as a ring
+      const age = Math.max(0, t - d.foundAt);
+      const pop = age < 0.24 ? 0.55 + 0.45 * easeOutBack(age / 0.24) : 1;
+      const ringR = Math.min(46, Math.max(26, d.r * 0.82)) * pop;
+      c.fillStyle = 'rgba(239,71,111,0.13)';
+      c.beginPath(); c.arc(d.x, d.y, ringR, 0, 7); c.fill();
       c.strokeStyle = RED; c.lineWidth = 4.5;
-      c.beginPath(); c.arc(d.x, d.y, d.r * 0.82 * pop, 0, 7); c.stroke();
-      c.strokeStyle = 'rgba(255,209,102,0.9)'; c.lineWidth = 1.8;
-      c.beginPath(); c.arc(d.x, d.y, d.r * 0.98 * pop, 0, 7); c.stroke();
+      c.beginPath(); c.arc(d.x, d.y, ringR, 0, 7); c.stroke();
+      c.strokeStyle = 'rgba(255,209,102,0.95)'; c.lineWidth = 1.8;
+      c.beginPath(); c.arc(d.x, d.y, ringR + 5, 0, 7); c.stroke();
+      // a stamped tick so even a vanished thing reads as found, not empty
+      c.strokeStyle = '#ffffff'; c.lineWidth = 3.4; c.lineCap = 'round';
+      c.beginPath();
+      c.moveTo(d.x - 7, d.y + 1); c.lineTo(d.x - 2, d.y + 6); c.lineTo(d.x + 8, d.y - 6);
+      c.stroke();
       const kind = FORGERIES.find(f => f.id === d.kind);
-      c.fillStyle = 'rgba(10,16,28,0.88)';
       c.font = 'bold 11px Verdana, sans-serif';
       const w = c.measureText(kind.name).width + 22;
       const tx = Math.max(w / 2 + 2, Math.min(PW - w / 2 - 2, d.x));
-      const ty = Math.max(12, d.y - d.r - 14);
+      let ty = d.y - ringR - 15;
+      if (ty < 13) ty = d.y + ringR + 15; // flip the tag under sky finds
+      c.fillStyle = 'rgba(10,16,28,0.9)';
       c.beginPath(); c.roundRect(tx - w / 2, ty - 10, w, 19, 6); c.fill();
+      c.strokeStyle = 'rgba(255,209,102,0.75)'; c.lineWidth = 1.2; c.stroke();
       text(c, kind.name, tx, ty, 11, GOLD, 'center', 'Verdana, sans-serif');
     }
     // hint ring pulses around one unfound change's neighbourhood
@@ -87,23 +113,25 @@ export function drawPlay(c, st, t) {
       text(c, b.msg, b.x, b.y - 30, 15, b.living ? TEAL : RED, 'center', 'Verdana, sans-serif');
     }
     c.restore();
-    text(c, label, panel.x + PW / 2, panel.y + PH + 26, 15,
+    text(c, label, panel.x + PW / 2, panel.y + PH + 20, 15,
       side ? RED : TEAL, 'center', 'Verdana, sans-serif');
   }
   // centre spine: the press rule, readable at a glance
   c.save(); c.translate(W / 2, 348); c.rotate(-Math.PI / 2);
   text(c, 'STAMP WHAT CHANGED · SPARE WHAT BREATHES', 0, 0, 15, GOLD, 'center', 'Verdana, sans-serif');
   c.restore();
-  // banner / toast
+  // banner / toast: names the find and the count still hidden, big
   if (st.toast && t - st.toastAt < 2.8) {
-    c.fillStyle = 'rgba(10,16,28,0.92)';
-    c.beginPath(); c.roundRect(W / 2 - 330, 618, 660, 42, 12); c.fill();
-    c.strokeStyle = GOLD; c.lineWidth = 2; c.stroke();
-    text(c, st.toast, W / 2, 640, 21, GOLD, 'center');
+    c.fillStyle = 'rgba(10,16,28,0.94)';
+    c.beginPath(); c.roundRect(W / 2 - 380, 614, 760, 44, 12); c.fill();
+    c.strokeStyle = GOLD; c.lineWidth = 2.4; c.stroke();
+    text(c, st.toast, W / 2, 637, 23, GOLD, 'center');
   } else {
-    text(c, 'Click a change in either print · birds, smoke & water breathe in both — spare them (-5s) · wrong ink -8s · H hint · M magnifier',
-      W / 2, 640, 15, 'rgba(245,236,215,0.8)', 'center', 'Verdana, sans-serif', 'normal');
+    text(c, 'Click a change in either print · birds, smoke & water breathe in both — spare them (-5s) · wrong ink -8s',
+      W / 2, 634, 16, 'rgba(245,236,215,0.85)', 'center', 'Verdana, sans-serif', 'normal');
   }
+  text(c, 'H hint (-150) · M magnifier x2.1 · P pause · Esc atlas · arrows + Enter stamp · Tab switches print',
+    W / 2, 668, 13.5, 'rgba(245,236,215,0.62)', 'center', 'Verdana, sans-serif', 'normal');
   // brass cursor (keyboard) + magnifier lens
   if (st.cursorOn) {
     const p = st.cursorSide ? PANEL_R : PANEL_L;
@@ -147,9 +175,16 @@ function drawLens(c, st, t) {
 
 export function drawAtlas(c, st, t) {
   bg(c);
-  header(c, `Stars ${st.save.stars.reduce((a, b) => a + b, 0)}/72 · Score ${st.save.totalScore}`);
+  header(c, `Stars ${st.save.stars.reduce((a, b) => a + b, 0)}/72 · Proofs ${proofsEarned(st.save)}/72 · Score ${st.save.totalScore}`);
   text(c, 'THE EDITION — 24 plates, four districts. Pick a plate; the night shift has already altered it.',
     36, 104, 17, INK, 'left', 'Georgia, serif', 'italic');
+  // edition progress: sealed plates fill the brass rule
+  const sealed = st.save.stars.filter(s => s > 0).length;
+  c.fillStyle = 'rgba(245,236,215,0.16)';
+  c.beginPath(); c.roundRect(880, 96, 364, 12, 6); c.fill();
+  c.fillStyle = GOLD;
+  c.beginPath(); c.roundRect(880, 96, 364 * sealed / 24, 12, 6); c.fill();
+  text(c, sealed + '/24 sealed', 880, 84, 12, GOLD, 'left', 'Verdana, sans-serif');
   PLATES.forEach((p, i) => {
     const col = i % 6, row = Math.floor(i / 6);
     const x = 36 + col * 204, y = 132 + row * 122;
@@ -159,14 +194,39 @@ export function drawAtlas(c, st, t) {
     c.fillStyle = g; c.beginPath(); c.roundRect(x, y, 188, 106, 10); c.fill();
     c.strokeStyle = st.sel === i ? GOLD : 'rgba(245,236,215,0.4)';
     c.lineWidth = st.sel === i ? 4 : 1.6; c.stroke();
+    // a seeded thumbnail skyline so each plate reads as a place, not a cell
+    c.save();
+    c.beginPath(); c.roundRect(x + 8, y + 8, 172, 40, 7); c.clip();
+    const sg = c.createLinearGradient(x, y + 8, x, y + 48);
+    sg.addColorStop(0, dist.sky[0]); sg.addColorStop(1, dist.sky[1]);
+    c.fillStyle = sg; c.fillRect(x + 8, y + 8, 172, 40);
+    c.fillStyle = p.district === 3 ? '#f5ecd7' : '#ffe9a8';
+    c.beginPath(); c.arc(x + 30 + (p.n * 37) % 120, y + 22, p.district === 3 ? 6 : 9, 0, 7); c.fill();
+    for (let b = 0; b < 7; b++) {
+      const bw = 18 + ((p.n * 13 + b * 29) % 14);
+      const bh = 16 + ((p.n * 7 + b * 17) % 20);
+      const bx = x + 10 + b * 24;
+      c.fillStyle = ['#e63946', '#2a9d8f', '#457b9d', '#9b5de5', '#f4a261', '#606c38', '#00bbf9'][(b + p.n) % 7];
+      c.fillRect(bx, y + 48 - bh, bw, bh);
+      c.fillStyle = 'rgba(20,32,47,0.55)';
+      c.beginPath(); c.moveTo(bx - 2, y + 48 - bh); c.lineTo(bx + bw / 2, y + 40 - bh);
+      c.lineTo(bx + bw + 2, y + 48 - bh); c.fill();
+      c.fillStyle = '#ffd166';
+      c.fillRect(bx + 4, y + 44 - bh, 4, 5); c.fillRect(bx + bw - 8, y + 44 - bh, 4, 5);
+    }
+    c.fillStyle = dist.ground; c.fillRect(x + 8, y + 45, 172, 3);
+    c.restore();
     const dark = p.district === 3;
     const tc = dark ? '#e8eef7' : '#14202f', sc = dark ? '#aebfd6' : '#33475e';
-    text(c, 'PLATE ' + p.n, x + 14, y + 22, 19, tc);
-    text(c, dist.name, x + 14, y + 45, 14, tc, 'left', 'Verdana, sans-serif');
-    text(c, `${p.diffs} changes · par ${p.par}s`, x + 14, y + 66, 13, sc, 'left', 'Verdana, sans-serif');
+    text(c, 'PLATE ' + p.n, x + 14, y + 62, 17, tc);
+    text(c, dist.name.split(' ')[0], x + 174, y + 62, 12.5, tc, 'right', 'Verdana, sans-serif');
+    text(c, `${p.diffs} changes · par ${p.par}s`, x + 14, y + 81, 12.5, sc, 'left', 'Verdana, sans-serif');
     const stars = st.save.stars[i] || 0;
-    text(c, '★'.repeat(stars) + '☆'.repeat(3 - stars), x + 14, y + 90, 19, stars ? '#b7791f' : sc);
-    if (st.save.best[i]) text(c, String(st.save.best[i]), x + 174, y + 90, 15, tc, 'right');
+    text(c, '★'.repeat(stars) + '☆'.repeat(3 - stars), x + 174, y + 81, 16, stars ? '#b7791f' : sc, 'right');
+    if (st.save.best[i]) text(c, String(st.save.best[i]), x + 174, y + 97, 13, tc, 'right');
+    const proofs = (st.save.proofs && st.save.proofs[i]) || [0, 0, 0];
+    text(c, 'proofs ' + proofs.map(v => v ? '●' : '○').join(' '), x + 14, y + 97, 11, sc,
+      'left', 'Verdana, sans-serif', 'normal');
   });
   text(c, 'Arrows + Enter, or click a plate · C codex of forgeries & medals · daily plate: press D',
     W / 2, 646, 16, 'rgba(245,236,215,0.85)', 'center', 'Verdana, sans-serif', 'normal');
@@ -175,7 +235,7 @@ export function drawAtlas(c, st, t) {
 
 export function drawCodex(c, st) {
   bg(c);
-  header(c, `Medals ${Object.keys(st.save.medals).length}/48`);
+  header(c, `Medals ${Object.keys(st.save.medals).length}/48 · Proofs ${proofsEarned(st.save)}/72`);
   text(c, 'THE FOREMAN’S CODEX — the 12 ways a plate gets altered', 36, 104, 20, TEAL);
   FORGERIES.forEach((f, i) => {
     const col = i % 3, row = Math.floor(i / 3);
@@ -183,19 +243,28 @@ export function drawCodex(c, st) {
     c.fillStyle = 'rgba(245,236,215,0.07)';
     c.beginPath(); c.roundRect(x, y, 396, 74, 10); c.fill();
     text(c, f.name, x + 16, y + 22, 18, GOLD);
-    text(c, 'stamped ' + (st.save.kinds[f.id] || 0), x + 380, y + 22, 13, TEAL, 'right', 'Verdana, sans-serif');
-    wrap(c, f.tell, x + 16, y + 48, 364, 14);
+    text(c, 'stamped ' + (st.save.kinds[f.id] || 0) + ' / 6 to master', x + 380, y + 22, 13, TEAL, 'right', 'Verdana, sans-serif');
+    wrap(c, f.tell, x + 16, y + 46, 364, 14);
+    // mastery bar: six stamps of a kind seals its master medal
+    c.fillStyle = 'rgba(245,236,215,0.16)';
+    c.beginPath(); c.roundRect(x + 16, y + 62, 364, 6, 3); c.fill();
+    c.fillStyle = (st.save.kinds[f.id] || 0) >= 6 ? GOLD : TEAL;
+    c.beginPath();
+    c.roundRect(x + 16, y + 62, 364 * Math.min(1, (st.save.kinds[f.id] || 0) / 6), 6, 3); c.fill();
   });
   text(c, 'MEDALS — ' + MEDALS.filter(m => st.save.medals[m.id]).length + ' of 48 earned · Esc back to the atlas',
     36, 492, 18, TEAL);
   MEDALS.forEach((m, i) => {
     const col = i % 8, row = Math.floor(i / 8);
-    const x = 70 + col * 150, y = 528 + row * 24;
+    const x = 62 + col * 154, y = 526 + row * 23;
     const got = !!st.save.medals[m.id];
     c.fillStyle = got ? GOLD : 'rgba(245,236,215,0.22)';
-    c.beginPath(); c.arc(x - 34, y, 8, 0, 7); c.fill();
-    text(c, got ? '★' : '·', x - 34, y + 1, 12, got ? '#14202f' : INK, 'center');
-    text(c, m.name.slice(0, 17), x - 20, y, 11.5, got ? INK : 'rgba(245,236,215,0.45)',
+    c.beginPath(); c.arc(x - 26, y, 8, 0, 7); c.fill();
+    text(c, got ? '★' : '·', x - 26, y + 1, 12, got ? '#14202f' : INK, 'center');
+    c.font = '10.5px Verdana, sans-serif';
+    let label = m.name;
+    while (c.measureText(label).width > 112 && label.length > 4) label = label.slice(0, -1);
+    text(c, label, x - 13, y, 10.5, got ? INK : 'rgba(245,236,215,0.45)',
       'left', 'Verdana, sans-serif', 'normal');
   });
   specStrip(c);
@@ -214,12 +283,20 @@ function wrap(c, s, x, y, maxW, size) {
   text(c, line, x, yy, size, INK, 'left', 'Verdana, sans-serif', 'normal');
 }
 
-export function drawSettlement(c, st) {
+export function drawSettlement(c, st, t = 9) {
   bg(c);
   const L = st.ledger;
   header(c, `Plate ${st.plate.n}/24 · ${DISTRICTS[st.plate.district].name}`);
   text(c, L.cleared ? 'PLATE SEALED' : 'THE TIDE BELL RANG', W / 2, 128, 54, L.cleared ? GOLD : RED, 'center');
-  text(c, '★'.repeat(L.stars) + '☆'.repeat(3 - L.stars), W / 2, 178, 44, GOLD, 'center');
+  // stars land one by one, 90ms apart, ease-out-back (Playful press-room)
+  for (let i = 0; i < 3; i++) {
+    const age = t - (st.settledAt || 0) - i * 0.09;
+    const pop = age <= 0 ? 0.01 : age < 0.28 ? easeOutBack(age / 0.28) : 1;
+    c.save();
+    c.translate(W / 2 + (i - 1) * 52, 178); c.scale(pop, pop);
+    text(c, i < L.stars ? '★' : '☆', 0, 0, 44, GOLD, 'center');
+    c.restore();
+  }
   // the ledger: every point accounted, bonuses split like a press-room bill
   const rows = [
     ['Changes stamped', L.found + ' / ' + st.scene.diffs.length, L.base],
@@ -227,7 +304,7 @@ export function drawSettlement(c, st) {
     ['Par bonus (' + st.plate.par + 's)', L.elapsed + 's taken', L.parBonus],
     ['Clean-ink bonus', L.wrong + ' wrong stamps', L.cleanBonus],
     ['No-hint bonus', L.hintsUsed + ' hints spent', L.hintBonus],
-    ['Mercy bonus (nothing living stamped)', L.livingHit + ' spared-or-struck', L.mercyBonus],
+    ['Mercy bonus', L.livingHit + ' living stamped', L.mercyBonus],
   ];
   c.fillStyle = 'rgba(245,236,215,0.07)';
   c.beginPath(); c.roundRect(340, 216, 600, 284, 14); c.fill();
@@ -242,12 +319,16 @@ export function drawSettlement(c, st) {
   text(c, 'PLATE TOTAL', 372, 468, 22, GOLD);
   text(c, String(L.total), 908, 468, 30, GOLD, 'right');
   if (L.newMedals.length)
-    text(c, 'New medals: ' + L.newMedals.join(' · '), W / 2, 532, 17, TEAL, 'center');
+    text(c, 'New medals: ' + L.newMedals.join(' · '), W / 2, 528, 17, TEAL, 'center');
+  if (L.newProofs && L.newProofs.length)
+    text(c, 'Proof stamps earned: ' + L.newProofs.join(' · ') +
+      `  (${proofsEarned(st.save)}/72 in the edition)`, W / 2, 556, 16, GOLD, 'center');
   text(c, 'Enter: next plate · R: reprint this plate · Esc: atlas · C: codex',
-    W / 2, 576, 17, INK, 'center', 'Verdana, sans-serif', 'normal');
+    W / 2, 588, 17, INK, 'center', 'Verdana, sans-serif', 'normal');
   text(c, `Edition: ${st.save.stars.filter(s => s > 0).length}/24 plates sealed · ` +
-    `${st.save.stars.reduce((a, b) => a + b, 0)}/72 stars · ${Object.keys(st.save.medals).length}/48 medals · total ${st.save.totalScore}`,
-    W / 2, 612, 16, 'rgba(245,236,215,0.8)', 'center', 'Verdana, sans-serif', 'normal');
+    `${st.save.stars.reduce((a, b) => a + b, 0)}/72 stars · ${proofsEarned(st.save)}/72 proofs · ` +
+    `${Object.keys(st.save.medals).length}/48 medals · total ${st.save.totalScore}`,
+    W / 2, 620, 16, 'rgba(245,236,215,0.8)', 'center', 'Verdana, sans-serif', 'normal');
   specStrip(c);
 }
 

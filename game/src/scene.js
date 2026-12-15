@@ -1,7 +1,7 @@
 // Procedural plate scenes: one seeded layout, two prints. The right print
 // carries the night shift's alterations; living things (birds, smoke, water
 // glints) breathe identically in both, so they are never a difference.
-import { DISTRICTS, FORGERIES } from './data.js';
+import { DISTRICTS } from './data.js';
 
 export const PW = 560, PH = 440; // one print, in plate coordinates
 
@@ -58,21 +58,57 @@ export function buildPlate(plate) {
   add('flag', 60 + r() * 60, 250, 22);
   for (let i = 0; i < 3; i++) add('smoke', 90 + r() * 380, 120 + r() * 60, 13 + r() * 9, { living: true });
 
-  // choose alterations: spread across the plate, never on living things
-  const eligible = objs.filter(o => !o.living && o.kind !== 'house' && o.kind !== 'sun');
-  const shuffled = [...eligible].sort(() => r() - 0.5);
+  // Choose alterations: spread across the plate, never on living things,
+  // and only kinds that visibly change that object (a renumbered cloud or
+  // a repatterned crate would be a difference nobody could ever see).
+  const POOLS = {
+    cloud: ['vanish', 'extra', 'resize', 'shift'],
+    star: ['vanish', 'extra', 'lights', 'resize'],
+    farhouse: ['lights', 'vanish', 'resize', 'tilt'],
+    tower: ['lights', 'recolor', 'vanish', 'tilt', 'resize'],
+    clock: ['relabel', 'resize', 'tilt', 'vanish', 'flip'],
+    house: ['pattern', 'recolor', 'shadow'],
+    window: ['lights', 'stripes', 'vanish', 'resize', 'shift'],
+    awning: ['stripes', 'recolor', 'tilt', 'vanish', 'resize'],
+    door: ['recolor', 'vanish', 'resize', 'shift', 'tilt'],
+    sign: ['relabel', 'recolor', 'tilt', 'vanish', 'resize'],
+    chimney: ['recolor', 'vanish', 'tilt', 'resize', 'shift'],
+    lamp: ['lights', 'vanish', 'shadow', 'tilt', 'resize'],
+    crate: ['recolor', 'shadow', 'tilt', 'vanish', 'resize'],
+    barrel: ['recolor', 'shadow', 'vanish', 'resize', 'tilt'],
+    bottle: ['relabel', 'recolor', 'vanish', 'resize', 'tilt', 'shadow'],
+    plant: ['recolor', 'vanish', 'resize', 'tilt', 'shadow'],
+    tree: ['recolor', 'shadow', 'vanish', 'resize', 'tilt', 'flip'],
+    boat: ['stripes', 'recolor', 'flip', 'vanish', 'resize', 'tilt'],
+    cat: ['recolor', 'flip', 'shadow', 'vanish', 'resize', 'tilt'],
+    flag: ['stripes', 'recolor', 'flip', 'vanish', 'tilt', 'resize'],
+  };
+  const eligible = objs.filter(o => !o.living && POOLS[o.kind]);
+  // Fisher-Yates with the seeded rng: same plate in every engine
+  const shuffled = [...eligible];
+  for (let i = shuffled.length - 1; i > 0; i--) {
+    const j = Math.floor(r() * (i + 1));
+    [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
+  }
   const diffs = [];
+  const usedKinds = new Set();
+  const take = (o) => {
+    const pool = POOLS[o.kind];
+    const fresh = pool.filter(k => !usedKinds.has(k));
+    const kind = pick(r, fresh.length ? fresh : pool);
+    usedKinds.add(kind);
+    diffs.push({ objId: o.id, kind, x: o.x, y: o.y,
+      r: Math.min(52, Math.max(24, o.s * 1.15)), found: false });
+  };
   for (const o of shuffled) {
     if (diffs.length >= plate.diffs) break;
     if (diffs.some(d => Math.hypot(d.x - o.x, d.y - o.y) < 52)) continue;
-    const kind = pick(r, FORGERIES).id;
-    diffs.push({ objId: o.id, kind, x: o.x, y: o.y, r: Math.max(24, o.s * 1.15), found: false });
+    take(o);
   }
   // if spacing starved us, top up without the spacing rule
   for (const o of shuffled) {
     if (diffs.length >= plate.diffs) break;
-    if (!diffs.some(d => d.objId === o.id))
-      diffs.push({ objId: o.id, kind: pick(r, FORGERIES).id, x: o.x, y: o.y, r: Math.max(24, o.s * 1.15), found: false });
+    if (!diffs.some(d => d.objId === o.id)) take(o);
   }
   return { plate, dist, objs, diffs };
 }
@@ -129,11 +165,108 @@ export function drawPrint(c, scene, side, t) {
     const gx = (i * 97 + Math.sin(t * 1.4 + i) * 9 + PW) % PW, gy = 336 + (i * 29) % 92;
     c.beginPath(); c.moveTo(gx, gy); c.lineTo(gx + 20 + (i % 3) * 8, gy); c.stroke();
   }
+  drawDistrictBackdrop(c, scene, t);
   const view = objs.map(o => (side === 1 && byId.has(o.id)) ? altered(o, byId.get(o.id).kind) : o);
   for (const o of view) if (!o.gone) drawObject(c, o, dist, t);
+  if (scene.plate.district === 2) drawGlasshouseRibs(c);
   // added things in the right print get a small twin beside them
   if (side === 1) for (const o of view) if (o.extra && !o.gone)
     drawObject(c, { ...o, x: o.x + o.s * 1.7, extra: false }, dist, t);
+}
+
+// Each district gets its own silhouette furniture, so the four quarters of
+// the edition never read as one street recolored: harbor water and pier
+// posts, market bunting and stall canopies, greenhouse planting rows under
+// glass, an observatory dome and telescope under constellations.
+function drawDistrictBackdrop(c, scene, t) {
+  const d = scene.plate.district;
+  if (d === 0) { // Harbor Dawn: water, pier posts, gull shadows on the swell
+    c.fillStyle = 'rgba(23,64,92,0.55)'; c.fillRect(0, 392, PW, PH - 392);
+    c.strokeStyle = 'rgba(255,255,255,0.5)'; c.lineWidth = 2.4;
+    for (let i = 0; i < 16; i++) {
+      const wx = (i * 71 + Math.sin(t * 1.1 + i * 1.7) * 8 + PW) % PW;
+      const wy = 400 + (i * 23) % 34;
+      c.beginPath(); c.moveTo(wx, wy); c.lineTo(wx + 26, wy); c.stroke();
+    }
+    c.fillStyle = '#4a3428';
+    for (let i = 0; i < 8; i++) c.fillRect(18 + i * 72, 384, 9, 34);
+    c.fillRect(0, 382, PW, 7);
+  } else if (d === 1) { // Market Noon: bunting strings and stall canopies
+    for (const [y0, sag] of [[118, 34], [168, 26]]) {
+      c.strokeStyle = 'rgba(51,36,26,0.65)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(-6, y0);
+      c.quadraticCurveTo(PW / 2, y0 + sag * 2, PW + 6, y0); c.stroke();
+      for (let i = 0; i < 14; i++) {
+        const k = (i + 0.5) / 14;
+        const bx = -6 + k * (PW + 12);
+        const by = y0 + sag * 2 * 2 * k * (1 - k);
+        c.fillStyle = PALETTE[(i + y0) % PALETTE.length];
+        c.beginPath(); c.moveTo(bx - 11, by); c.lineTo(bx + 11, by);
+        c.lineTo(bx, by + 22); c.fill();
+      }
+    }
+    for (let i = 0; i < 4; i++) {
+      const sx = 26 + i * 138;
+      c.fillStyle = i % 2 ? '#e63946' : '#2a9d8f';
+      c.beginPath(); c.moveTo(sx - 8, 356); c.lineTo(sx + 58, 330); c.lineTo(sx + 124, 356); c.fill();
+      c.fillStyle = 'rgba(253,246,227,0.85)';
+      c.beginPath(); c.moveTo(sx + 30, 343); c.lineTo(sx + 58, 330); c.lineTo(sx + 86, 343); c.fill();
+    }
+  } else if (d === 2) { // Greenhouse Dusk: planting rows and hanging pots
+    c.fillStyle = 'rgba(27,67,50,0.75)';
+    for (let i = 0; i < 5; i++) c.fillRect(0, 352 + i * 18, PW, 8);
+    c.fillStyle = '#74c69d';
+    for (let i = 0; i < 42; i++) {
+      const px = (i * 53) % PW, py = 348 + (i % 5) * 18;
+      c.beginPath(); c.arc(px, py, 5 + (i % 3) * 2, 0, 7); c.fill();
+    }
+    for (let i = 0; i < 5; i++) {
+      const hx = 60 + i * 112;
+      c.strokeStyle = 'rgba(18,41,28,0.8)'; c.lineWidth = 2;
+      c.beginPath(); c.moveTo(hx, 0); c.lineTo(hx, 54 + (i % 2) * 22); c.stroke();
+      c.fillStyle = '#b5651d';
+      c.beginPath(); c.arc(hx, 66 + (i % 2) * 22, 13, 0, Math.PI); c.fill();
+      c.fillStyle = '#40916c';
+      c.beginPath(); c.arc(hx, 58 + (i % 2) * 22, 11, 0, 7); c.fill();
+    }
+  } else { // Observatory Night: dome, telescope, constellation lines, moon
+    c.fillStyle = '#f5ecd7';
+    c.beginPath(); c.arc(492, 58, 24, 0, 7); c.fill();
+    c.fillStyle = '#141f38';
+    c.beginPath(); c.arc(504, 50, 21, 0, 7); c.fill();
+    c.strokeStyle = 'rgba(245,236,215,0.5)'; c.lineWidth = 1.4;
+    const stars = [[70, 44], [128, 78], [196, 40], [262, 84], [330, 48], [396, 92]];
+    c.beginPath();
+    stars.forEach(([sx, sy], i) => c[i ? 'lineTo' : 'moveTo'](sx, sy));
+    c.stroke();
+    c.fillStyle = '#fff3b0';
+    for (const [sx, sy] of stars) { c.beginPath(); c.arc(sx, sy, 3.4, 0, 7); c.fill(); }
+    c.fillStyle = '#1d2c47';
+    c.fillRect(404, 252, 132, 74);
+    c.beginPath(); c.arc(470, 252, 66, Math.PI, 0); c.fill();
+    c.fillStyle = '#0d1626';
+    c.save(); c.translate(470, 252); c.rotate(-0.6); c.fillRect(-7, -92, 14, 92); c.restore();
+    c.strokeStyle = '#c9a86a'; c.lineWidth = 7; c.lineCap = 'round';
+    c.beginPath(); c.moveTo(96, 352); c.lineTo(158, 282); c.stroke();
+    c.lineWidth = 4;
+    c.beginPath(); c.moveTo(118, 330); c.lineTo(100, 374);
+    c.moveTo(118, 330); c.lineTo(142, 374); c.stroke();
+  }
+}
+
+// Greenhouse glass: pale arch ribs over the whole print, drawn last so the
+// plate reads as seen through panes. Identical in both prints.
+function drawGlasshouseRibs(c) {
+  c.strokeStyle = 'rgba(230,255,244,0.34)'; c.lineWidth = 5;
+  for (let i = 0; i < 4; i++) {
+    c.beginPath();
+    c.arc(PW / 2, PH + 130, 330 + i * 86, Math.PI * 1.18, Math.PI * 1.82);
+    c.stroke();
+  }
+  c.strokeStyle = 'rgba(230,255,244,0.2)'; c.lineWidth = 3;
+  for (const gx of [92, 280, 468]) {
+    c.beginPath(); c.moveTo(gx, 0); c.lineTo(gx, PH); c.stroke();
+  }
 }
 
 function drawObject(c, o, dist, t) {
@@ -242,9 +375,9 @@ function drawObject(c, o, dist, t) {
       c.fillStyle = '#ffd166'; c.beginPath(); c.arc(s * 0.36, 0, 3, 0, 7); c.fill();
       break;
     case 'sign':
-      c.fillStyle = '#fdf6e3'; rr(c, -s * 1.15, -s * 0.62, s * 2.3, s * 1.24, 4); c.fill();
+      c.fillStyle = '#fdf6e3'; rr(c, -s * 1.9, -s * 0.62, s * 3.8, s * 1.24, 4); c.fill();
       c.lineWidth = 2.6; c.strokeStyle = o.color; c.stroke();
-      c.fillStyle = '#22303f'; c.font = `bold ${Math.round(s * 0.92)}px Georgia, serif`;
+      c.fillStyle = '#22303f'; c.font = `bold ${Math.round(s * 0.78)}px Georgia, serif`;
       c.textAlign = 'center'; c.textBaseline = 'middle';
       c.save(); c.scale(o.flip, 1); // un-mirror the painted words
       c.fillText(dist.sign + ' ' + o.label, 0, 1);
@@ -286,6 +419,7 @@ function drawObject(c, o, dist, t) {
       }
       break;
     case 'bottle':
+      shadowOf(c, { ...o, x: 0, y: 0 }, s * 1.0);
       c.fillStyle = o.color;
       rr(c, -s * 0.42, -s * 0.5, s * 0.84, s * 1.45, 6); c.fill();
       c.fillRect(-s * 0.16, -s * 1.15, s * 0.32, s * 0.75);
@@ -294,6 +428,7 @@ function drawObject(c, o, dist, t) {
       c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText(String(o.label % 10), 0, s * 0.27);
       break;
     case 'plant':
+      shadowOf(c, { ...o, x: 0, y: 0 }, s * 0.95);
       c.fillStyle = '#b5651d';
       c.beginPath(); c.moveTo(-s * 0.6, s * 0.9); c.lineTo(s * 0.6, s * 0.9);
       c.lineTo(s * 0.42, -s * 0.1); c.lineTo(-s * 0.42, -s * 0.1); c.fill();

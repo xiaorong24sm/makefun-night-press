@@ -38,7 +38,7 @@ export const TOTAL_DIFFS = PLATES.reduce((a, p) => a + p.diffs, 0); // 240
 // so a find teaches the eye what to hunt next.
 export const FORGERIES = [
   { id: 'vanish', name: 'VANISHED', tell: 'A thing that was printed is simply gone. Check the gaps.' },
-  { id: 'recolor', name: 'RECOLOURED', tell: 'Same shape, wrong ink. Compare roofs, sails and awnings.' },
+  { id: 'recolor', name: 'RECOLOURED', tell: 'Same shape, wrong ink. Compare roofs and sails.' },
   { id: 'flip', name: 'MIRRORED', tell: 'It faces the other way. Flags, cats and boats betray it.' },
   { id: 'shift', name: 'SHIFTED', tell: 'Moved a thumb-width. Its shadow stayed behind.' },
   { id: 'resize', name: 'RESIZED', tell: 'Grown or shrunk by a third. Doors and clocks confess.' },
@@ -69,6 +69,16 @@ for (const [id, name, how] of [
   ['allplates', 'Whole edition', 'Clear all 24 plates.'],
   ['ledger', 'Ledger balanced', 'Score 60,000 across the edition.'],
 ]) MEDALS.push({ id, name, how });
+
+// 72 proof stamps: every plate can earn three — clean ink (no wrong stamp),
+// under par, and mercy (nothing living stamped). They are the press-room's
+// long collection beside the 48 medals and 72 plate stars.
+export const PROOF_KINDS = [
+  { id: 'clean', name: 'CLEAN', how: 'Seal the plate with no wrong stamp.' },
+  { id: 'par', name: 'UNDER PAR', how: 'Seal the plate before par time.' },
+  { id: 'mercy', name: 'MERCY', how: 'Seal the plate sparing everything alive.' },
+];
+export const TOTAL_PROOFS = PLATES.length * PROOF_KINDS.length; // 72
 
 export const RULES = [
   'Two prints of one plate. The right print was pulled by the night shift.',

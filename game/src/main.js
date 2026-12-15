@@ -16,6 +16,7 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 // ---- save ---------------------------------------------------------------
 function freshSave() {
   return { stars: Array(24).fill(0), best: Array(24).fill(0), medals: {}, kinds: {},
+    proofs: Array.from({ length: 24 }, () => [0, 0, 0]),
     totalScore: 0, cleanPlates: 0, parPlates: 0, noHintPlates: 0 };
 }
 let save = freshSave();
@@ -142,7 +143,7 @@ function finishPlate(cleared) {
     cleanBonus: cleared && st.wrong === 0 ? 400 : 0,
     hintBonus: cleared && st.hintsUsed === 0 ? 250 : 0,
     mercyBonus: cleared && st.livingHit === 0 ? 200 : 0,
-    stars: 0, total: 0, newMedals: [],
+    stars: 0, total: 0, newMedals: [], newProofs: [],
   };
   ledger.total = ledger.base + ledger.comboBonus + ledger.parBonus +
     ledger.cleanBonus + ledger.hintBonus + ledger.mercyBonus;
@@ -154,7 +155,18 @@ function finishPlate(cleared) {
     if (st.wrong === 0) save.cleanPlates++;
     if (elapsed <= st.plate.par) save.parPlates++;
     if (st.hintsUsed === 0) save.noHintPlates++;
+    // proof stamps: clean / under par / mercy, one set per plate (72 total)
+    if (!save.proofs) save.proofs = Array.from({ length: 24 }, () => [0, 0, 0]);
+    const earned = [st.wrong === 0, elapsed <= st.plate.par, st.livingHit === 0];
+    const names = ['CLEAN', 'UNDER PAR', 'MERCY'];
+    earned.forEach((ok, k) => {
+      if (ok && !save.proofs[i][k]) {
+        save.proofs[i][k] = 1;
+        ledger.newProofs.push(names[k]);
+      }
+    });
   }
+  st.settledAt = now();
   save.totalScore += ledger.total;
   awardMedals(ledger);
   st.ledger = ledger;
@@ -261,30 +273,53 @@ window.addEventListener('keydown', e => {
 // ---- screenshot staging: real renders of real states -----------------------
 function stageShot(name) {
   if (name === 'cover') {
-    startPlate(16); // Observatory Night, plate 17, 12 changes
+    const idx = Math.min(23, Math.max(0, (parseInt(params.get('plate') || '12', 10) || 12) - 1));
+    startPlate(idx); // default plate 12, Market Noon, 12 changes
     st.elapsed = 64; st.clock = st.plate.clock - 64;
     st.combo = 5; st.bestCombo = 5; st.score = 1750; st.wrong = 1;
-    st.scene.diffs.slice(0, 7).forEach((d, i) => {
+    // stamp six well-spread finds so rings and kind tags never collide,
+    // leaving the rest still hidden for the hunt to read at a glance
+    const spread = [];
+    const candidates = st.scene.diffs.filter(d =>
+      d.x > 58 && d.x < PW - 58 && d.y > 52 && d.y < PH - 44);
+    for (const d of candidates) {
+      if (spread.length >= 6) break;
+      if (spread.some(s => s.kind === d.kind)) continue;
+      if (spread.every(s => Math.hypot(s.x - d.x, s.y - d.y) > 118)) spread.push(d);
+    }
+    for (const d of candidates) {
+      if (spread.length >= 6) break;
+      if (!spread.includes(d)) spread.push(d);
+    }
+    spread.forEach((d, i) => {
       d.found = true; d.foundAt = now() - 3 - i;
       save.kinds[d.kind] = (save.kinds[d.kind] || 0) + 1;
     });
-    toast('RECOLOURED! +500 · 5 still hidden — spare what breathes');
+    const last = spread[spread.length - 1];
+    const kind = FORGERIES.find(f => f.id === last.kind);
+    const remain = st.scene.diffs.length - spread.length;
+    toast(`${kind.name}! +500 · ${remain} STILL TO FIND — spare what breathes`);
     st.toastAt = 1e9; // hold the banner for the staged render
   } else if (name === 'atlas') {
     save.stars = [3, 3, 2, 3, 2, 1, 3, 2, 2, 1, 0, 0, 2, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
     save.best = save.stars.map((s, i) => s ? 1400 + i * 137 : 0);
-    save.totalScore = 21340; st.sel = 16; st.screen = 'atlas';
+    save.proofs = save.stars.map((s, i) => [s >= 2 ? 1 : 0, s === 3 ? 1 : 0, s >= 1 && i % 2 ? 1 : 0]);
+    save.totalScore = 21340; st.sel = 11; st.screen = 'atlas';
   } else if (name === 'codex') {
     save.kinds = { vanish: 8, recolor: 11, flip: 6, shift: 4, resize: 7, relabel: 9,
       lights: 12, stripes: 5, extra: 6, pattern: 3, tilt: 4, shadow: 2 };
     for (const m of MEDALS.slice(0, 17)) save.medals[m.id] = 1;
+    save.proofs = Array.from({ length: 24 }, (_, i) => [i < 9 ? 1 : 0, i < 6 ? 1 : 0, i < 8 ? 1 : 0]);
     st.screen = 'codex';
   } else if (name === 'settlement') {
-    startPlate(16);
+    startPlate(22);
     st.scene.diffs.forEach(d => { d.found = true; d.foundAt = now() - 5; });
     st.elapsed = 71; st.bestCombo = 9; st.wrong = 0; st.livingHit = 0; st.hintsUsed = 0;
-    save.stars = [3, 3, 2, 3, 2, 1, 3, 2, 2, 1, 2, 1, 2, 1, 1, 2, 0, 0, 0, 0, 0, 0, 0, 0];
+    save.stars = [3, 3, 2, 3, 2, 1, 3, 2, 2, 1, 2, 1, 2, 1, 1, 2, 2, 1, 2, 1, 2, 1, 0, 0];
+    save.proofs = Array.from({ length: 24 }, (_, i) => [i < 9 ? 1 : 0, i < 6 ? 1 : 0, i < 8 ? 1 : 0]);
+    save.totalScore = 28460;
     finishPlate(true);
+    st.settledAt = now() - 2; // stars already landed for the staged render
   }
 }
 const shot = params.get('shot');
@@ -306,7 +341,7 @@ function frame(ts) {
   if (st.screen === 'title') drawTitle(c, st, t);
   else if (st.screen === 'atlas') drawAtlas(c, st, t);
   else if (st.screen === 'codex') drawCodex(c, st);
-  else if (st.screen === 'settlement') drawSettlement(c, st);
+  else if (st.screen === 'settlement') drawSettlement(c, st, t);
   else drawPlay(c, st, t);
   requestAnimationFrame(frame);
 }
