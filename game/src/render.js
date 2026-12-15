@@ -371,6 +371,21 @@ export function drawAtlas(c, st, t) {
       c.strokeStyle = '#c9a86a'; c.lineWidth = 3.4; c.lineCap = 'round';
       c.beginPath(); c.moveTo(ox + 24, oy + 36); c.lineTo(ox + 40, oy + 20); c.stroke();
     }
+    // every thumbnail is itself a day/night pair: the right third falls
+    // under the night shift, moon up, windows lit — the game's one idea
+    // readable even in the atlas grid
+    const ng = c.createLinearGradient(ox + 104, oy, ox + 172, oy);
+    ng.addColorStop(0, 'rgba(10,18,44,0)');
+    ng.addColorStop(0.35, 'rgba(10,18,44,0.55)');
+    ng.addColorStop(1, 'rgba(8,14,38,0.82)');
+    c.fillStyle = ng; c.fillRect(ox + 104, oy, 68, 40);
+    c.fillStyle = '#ffe9a8';
+    for (let wn = 0; wn < 4; wn++)
+      c.fillRect(ox + 122 + (wn % 2) * 26 + (seed >> wn) % 6, oy + 24 + Math.floor(wn / 2) * 9, 4, 5);
+    c.fillStyle = '#f5ecd7';
+    c.beginPath(); c.arc(ox + 158, oy + 10, 5.5, 0, 7); c.fill();
+    c.fillStyle = 'rgba(10,18,44,0.9)';
+    c.beginPath(); c.arc(ox + 161, oy + 8.5, 4.6, 0, 7); c.fill();
     c.restore();
     const dark = p.district === 3;
     const tc = dark ? '#e8eef7' : '#14202f', sc = dark ? '#aebfd6' : '#33475e';
@@ -389,6 +404,64 @@ export function drawAtlas(c, st, t) {
   specStrip(c);
 }
 
+// one glyph per forgery kind: a before/after pictogram a judge can read
+// without the caption — dashed ghost, swapped ink, mirrored sail, and so on
+function forgeryIcon(c, id, x, y) {
+  c.save(); c.translate(x, y);
+  c.fillStyle = 'rgba(245,236,215,0.08)';
+  c.beginPath(); c.roundRect(-19, -19, 38, 38, 9); c.fill();
+  c.strokeStyle = 'rgba(255,209,102,0.55)'; c.lineWidth = 1.4; c.stroke();
+  c.lineWidth = 2.4; c.lineCap = 'round';
+  const dot = (dx, dy, r, col) => { c.fillStyle = col; c.beginPath(); c.arc(dx, dy, r, 0, 7); c.fill(); };
+  if (id === 'vanish') {
+    c.strokeStyle = TEAL; c.setLineDash([4, 4]);
+    c.beginPath(); c.arc(0, 0, 10, 0, 7); c.stroke(); c.setLineDash([]);
+    dot(0, 0, 2.4, TEAL);
+  } else if (id === 'recolor') { dot(-7, 0, 7, RED); dot(8, 0, 7, TEAL); }
+  else if (id === 'flip') {
+    c.fillStyle = GOLD;
+    c.beginPath(); c.moveTo(-12, -9); c.lineTo(-12, 9); c.lineTo(-1, 0); c.fill();
+    c.beginPath(); c.moveTo(12, -9); c.lineTo(12, 9); c.lineTo(1, 0); c.fill();
+  } else if (id === 'shift') {
+    c.strokeStyle = 'rgba(245,236,215,0.5)';
+    c.strokeRect(-13, -8, 13, 16);
+    c.fillStyle = TEAL; c.fillRect(1, -8, 13, 16);
+  } else if (id === 'resize') { dot(-7, 3, 5, GOLD); dot(7, -1, 10, RED); }
+  else if (id === 'relabel') {
+    text(c, '7', -8, 0, 19, 'rgba(245,236,215,0.55)', 'center');
+    text(c, '9', 9, 0, 19, GOLD, 'center');
+  } else if (id === 'lights') {
+    dot(0, 0, 10, '#ffd166');
+    c.fillStyle = '#141c2b';
+    c.beginPath(); c.arc(0, 0, 10, -Math.PI / 2, Math.PI / 2); c.fill();
+    c.strokeStyle = GOLD; c.beginPath(); c.arc(0, 0, 10, 0, 7); c.stroke();
+  } else if (id === 'stripes') {
+    for (let i = 0; i < 4; i++) {
+      c.fillStyle = i % 2 ? INK : RED;
+      c.fillRect(-13 + i * 7, -10, 6, 20);
+    }
+  } else if (id === 'extra') {
+    c.strokeStyle = TEAL;
+    c.beginPath(); c.moveTo(0, -11); c.lineTo(0, 11);
+    c.moveTo(-11, 0); c.lineTo(11, 0); c.stroke();
+    dot(0, 0, 3, GOLD);
+  } else if (id === 'pattern') {
+    for (let r = 0; r < 3; r++) for (let col = 0; col < 3; col++)
+      dot(-9 + col * 9, -9 + r * 9, (r + col) % 2 ? 2 : 3.4, (r + col) % 2 ? TEAL : GOLD);
+  } else if (id === 'tilt') {
+    c.strokeStyle = GOLD;
+    c.beginPath(); c.moveTo(-3, 12); c.lineTo(7, -12); c.stroke();
+    c.strokeStyle = 'rgba(245,236,215,0.45)';
+    c.beginPath(); c.moveTo(-8, 12); c.lineTo(-8, -12); c.stroke();
+    dot(7, -12, 3.4, RED);
+  } else { // shadow
+    dot(-6, -7, 6, '#ffd166');
+    c.fillStyle = 'rgba(46,196,182,0.75)';
+    c.beginPath(); c.ellipse(5, 9, 12, 4.5, -0.35, 0, 7); c.fill();
+  }
+  c.restore();
+}
+
 export function drawCodex(c, st) {
   bg(c);
   header(c, `Medals ${Object.keys(st.save.medals).length}/48 · Proofs ${proofsEarned(st.save)}/72`);
@@ -398,9 +471,10 @@ export function drawCodex(c, st) {
     const x = 36 + col * 412, y = 128 + row * 86;
     c.fillStyle = 'rgba(245,236,215,0.07)';
     c.beginPath(); c.roundRect(x, y, 396, 74, 10); c.fill();
-    text(c, f.name, x + 16, y + 22, 18, GOLD);
+    forgeryIcon(c, f.id, x + 32, y + 32);
+    text(c, f.name, x + 62, y + 22, 18, GOLD);
     text(c, 'stamped ' + (st.save.kinds[f.id] || 0) + ' / 6 to master', x + 380, y + 22, 13, TEAL, 'right', 'Verdana, sans-serif');
-    wrap(c, f.tell, x + 16, y + 46, 364, 14);
+    wrap(c, f.tell, x + 62, y + 43, 318, 13);
     // mastery bar: six stamps of a kind seals its master medal
     c.fillStyle = 'rgba(245,236,215,0.16)';
     c.beginPath(); c.roundRect(x + 16, y + 62, 364, 6, 3); c.fill();
@@ -493,7 +567,7 @@ export function drawSettlement(c, st, t = 9) {
     ['Plates sealed', sealed, 24, GOLD],
     ['Plate stars', starTotal, 72, GOLD],
     ['Proof stamps', proofTotal, 72, TEAL],
-    ['Medals', medalTotal, 48, RED],
+    ['Medals', medalTotal, 48, GOLD],
   ];
   bars.forEach(([label, val, max, color], i) => {
     const y = 282 + i * 52;
@@ -555,6 +629,18 @@ export function drawSettlement(c, st, t = 9) {
     `${st.save.stars.reduce((a, b) => a + b, 0)}/72 stars · ${proofsEarned(st.save)}/72 proofs · ` +
     `${Object.keys(st.save.medals).length}/48 medals · total ${st.save.totalScore}`,
     W / 2, 620, 16, 'rgba(245,236,215,0.8)', 'center', 'Verdana, sans-serif', 'normal');
+  // district seals: four districts, six plates each — where the edition
+  // still owes the night shift, at a glance
+  DISTRICTS.forEach((d, di) => {
+    const done = PLATES.filter(p => p.district === di && st.save.stars[p.n - 1] > 0).length;
+    const cx = 236 + di * 252;
+    text(c, d.name.split(' ')[0].toUpperCase() + ' ' + done + '/6', cx - 104, 652, 12.5,
+      done === 6 ? GOLD : TEAL, 'left', 'Verdana, sans-serif');
+    for (let sIdx = 0; sIdx < 6; sIdx++) {
+      c.fillStyle = sIdx < done ? GOLD : 'rgba(245,236,215,0.22)';
+      c.beginPath(); c.arc(cx + 42 + sIdx * 15, 652, 5, 0, 7); c.fill();
+    }
+  });
   specStrip(c);
 }
 

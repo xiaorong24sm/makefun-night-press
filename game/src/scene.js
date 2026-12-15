@@ -376,11 +376,13 @@ function drawObject(c, o, dist, t, night = false) {
         const ph = (t * 0.35 + i / 4 + o.x / 500) % 1;
         c.fillStyle = night ? `rgba(205,220,245,${0.42 * (1 - ph)})`
           : `rgba(250,250,252,${0.5 * (1 - ph)})`;
+        // soft overlapping ellipses, no outline — smoke, not bubbles
         c.beginPath();
-        c.arc(Math.sin(ph * 6 + o.x) * 7, -ph * 48, s * (0.34 + ph * 0.55), 0, 7); c.fill();
-        c.strokeStyle = night ? `rgba(150,220,210,${0.32 * (1 - ph)})`
-          : `rgba(120,150,160,${0.3 * (1 - ph)})`;
-        c.lineWidth = 1.6; c.stroke();
+        c.ellipse(Math.sin(ph * 6 + o.x) * 7, -ph * 48,
+          s * (0.42 + ph * 0.62), s * (0.3 + ph * 0.4), ph * 0.6, 0, 7); c.fill();
+        c.beginPath();
+        c.ellipse(Math.sin(ph * 6 + o.x) * 7 + s * 0.3, -ph * 48 + s * 0.18,
+          s * (0.3 + ph * 0.45), s * (0.22 + ph * 0.3), -ph * 0.5, 0, 7); c.fill();
       }
       break;
     }

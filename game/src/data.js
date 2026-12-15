@@ -37,7 +37,7 @@ export const TOTAL_DIFFS = PLATES.reduce((a, p) => a + p.diffs, 0); // 240
 // The 12 ways the night shift alters a plate. Every stamp names its kind,
 // so a find teaches the eye what to hunt next.
 export const FORGERIES = [
-  { id: 'vanish', name: 'VANISHED', tell: 'A thing that was printed is simply gone. Check the gaps.' },
+  { id: 'vanish', name: 'VANISHED', tell: 'Printed once, now gone. Check the gaps.' },
   { id: 'recolor', name: 'RECOLOURED', tell: 'Same shape, wrong ink. Compare roofs and sails.' },
   { id: 'flip', name: 'MIRRORED', tell: 'It faces the other way. Flags, cats and boats betray it.' },
   { id: 'shift', name: 'SHIFTED', tell: 'Moved a thumb-width. Its shadow stayed behind.' },
