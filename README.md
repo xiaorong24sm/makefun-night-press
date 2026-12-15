@@ -22,17 +22,23 @@ SHADOW TURNED…) so each stamp teaches your eye what to hunt next.
 - **240 changes** in all, 7–14 per plate, drawn from **12 forgery kinds**:
   vanished, recoloured, mirrored, shifted, resized, renumbered, lit/dark,
   restriped, added, repatterned, tilted, shadow-turned.
+- **72 proof stamps** = 24 plates × 3 (clean ink, under par, mercy — nothing
+  living stamped), tracked per plate in the atlas.
 - **48 medals** = 24 plate seals + 12 forgery-master seals + 12 craft seals
   (clean ink, par-beating, no-hint, combo, mercy…).
 - Plus a date-seeded **daily plate** (D in the atlas) and a persistent save.
 
-24 plates · 240 changes · 48 medals. The edition balances.
+24 plates · 240 changes · 12 forgery kinds · 72 proofs · 48 medals.
+The edition balances.
 
 ## How it plays
 
 - Two seeded, procedurally drawn prints side by side: houses, windows,
   awnings, signs with painted numbers, lamps, boats, cats, clocks, flags,
-  crates, trees — every object can be altered in one of the 12 ways.
+  crates, trees — every object can be altered in one of the 12 ways. Each
+  district dresses differently: harbor water and pier posts, market bunting
+  and stall canopies, greenhouse planting rows under glass ribs, an
+  observatory dome and telescope under constellations.
 - Click either print to stamp; brass-ring markers with kind tags land on
   both. Combo stamps pay up to ×10. H spends one of 3 hints (-150, a dashed
   ring circles the neighbourhood). M raises a ×2.1 magnifier lens.
